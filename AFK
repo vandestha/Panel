@@ -1,0 +1,360 @@
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+local Event = ReplicatedStorage:WaitForChild("RE")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AutoClaimGUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(260, 275)
+frame.Position = UDim2.new(0.5, -130, 0.5, -137)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+local function corner(object, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = object
+end
+
+corner(frame, 10)
+
+local function makeButton(text, x, y, w, h, parent)
+    local b = Instance.new("TextButton")
+    b.Position = UDim2.fromOffset(x, y)
+    b.Size = UDim2.fromOffset(w, h)
+    b.BackgroundColor3 = Color3.fromRGB(48, 48, 62)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.AutoButtonColor = true
+    b.Parent = parent or frame
+    corner(b, 6)
+    return b
+end
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -75, 0, 30)
+title.Position = UDim2.fromOffset(12, 5)
+title.BackgroundTransparency = 1
+title.Text = "AUTO CLAIM"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local hide = makeButton("-", 215, 5, 20, 25)
+local destroy = makeButton("X", 238, 5, 18, 25)
+
+local interval = Instance.new("TextBox")
+interval.Position = UDim2.fromOffset(15, 43)
+interval.Size = UDim2.fromOffset(230, 30)
+interval.BackgroundColor3 = Color3.fromRGB(43, 43, 55)
+interval.TextColor3 = Color3.new(1, 1, 1)
+interval.Text = "1"
+interval.PlaceholderText = "Batch interval (seconds)"
+interval.Font = Enum.Font.Gotham
+interval.TextSize = 13
+interval.ClearTextOnFocus = false
+interval.Parent = frame
+corner(interval, 5)
+
+-- ANTI AFK SWITCH
+
+local antiLabel = Instance.new("TextLabel")
+antiLabel.Position = UDim2.fromOffset(15, 82)
+antiLabel.Size = UDim2.fromOffset(150, 30)
+antiLabel.BackgroundTransparency = 1
+antiLabel.Text = "ANTI AFK"
+antiLabel.TextColor3 = Color3.new(1, 1, 1)
+antiLabel.Font = Enum.Font.GothamBold
+antiLabel.TextSize = 12
+antiLabel.TextXAlignment = Enum.TextXAlignment.Left
+antiLabel.Parent = frame
+
+local switch = Instance.new("TextButton")
+switch.Position = UDim2.fromOffset(195, 84)
+switch.Size = UDim2.fromOffset(48, 25)
+switch.BackgroundColor3 = Color3.fromRGB(75, 75, 85)
+switch.Text = ""
+switch.AutoButtonColor = false
+switch.Parent = frame
+corner(switch, 15)
+
+local knob = Instance.new("Frame")
+knob.Position = UDim2.fromOffset(3, 3)
+knob.Size = UDim2.fromOffset(19, 19)
+knob.BackgroundColor3 = Color3.new(1, 1, 1)
+knob.Parent = switch
+corner(knob, 12)
+
+local antiAfkEnabled = false
+local destroyed = false
+
+local function updateSwitch()
+    local targetPosition = antiAfkEnabled
+        and UDim2.fromOffset(26, 3)
+        or UDim2.fromOffset(3, 3)
+
+    local targetColor = antiAfkEnabled
+        and Color3.fromRGB(40, 180, 100)
+        or Color3.fromRGB(75, 75, 85)
+
+    TweenService:Create(
+        knob,
+        TweenInfo.new(0.18),
+        {Position = targetPosition}
+    ):Play()
+
+    TweenService:Create(
+        switch,
+        TweenInfo.new(0.18),
+        {BackgroundColor3 = targetColor}
+    ):Play()
+end
+
+switch.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    antiAfkEnabled = not antiAfkEnabled
+    updateSwitch()
+end)
+
+-- ANTI AFK CONNECTION
+
+player.Idled:Connect(function()
+    if not antiAfkEnabled or destroyed then
+        return
+    end
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end)
+
+-- STATUS
+
+local function makeStatus(y)
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.fromOffset(15, y)
+    label.Size = UDim2.fromOffset(230, 20)
+    label.BackgroundTransparency = 1
+    label.Text = "NEXT BATCH: --"
+    label.TextColor3 = Color3.fromRGB(255, 170, 90)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 11
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+    return label
+end
+
+local fishToggle = makeButton("CLAIM FISH: OFF", 15, 120, 230, 35)
+local fishStatus = makeStatus(158)
+
+local catToggle = makeButton("CLAIM CAT: OFF", 15, 190, 230, 35)
+local catStatus = makeStatus(228)
+
+-- MINIMIZE ICON
+
+local minimizedButton = Instance.new("TextButton")
+minimizedButton.Name = "MinimizeIcon"
+minimizedButton.Size = UDim2.fromOffset(42, 42)
+minimizedButton.Position = UDim2.new(0.5, -21, 0, 12)
+minimizedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
+minimizedButton.Text = "X"
+minimizedButton.TextColor3 = Color3.new(1, 1, 1)
+minimizedButton.Font = Enum.Font.GothamBold
+minimizedButton.TextSize = 20
+minimizedButton.Active = true
+minimizedButton.Draggable = true
+minimizedButton.Visible = false
+minimizedButton.Parent = gui
+corner(minimizedButton, 10)
+
+-- AUTO CLAIM STATES
+
+local fishRunning = false
+local catRunning = false
+
+local function getInterval()
+    return math.clamp(tonumber(interval.Text) or 1, 1, 3600)
+end
+
+local function setStatus(label, message, active)
+    label.Text = message
+    label.TextColor3 = active
+        and Color3.fromRGB(100, 255, 140)
+        or Color3.fromRGB(255, 170, 90)
+end
+
+-- FISH WORKER
+
+local function fishWorker()
+    task.spawn(function()
+        while fishRunning and not destroyed do
+            setStatus(fishStatus, "CLAIMING FISH...", true)
+
+            for i = 1, 1000 do
+                if not fishRunning or destroyed then
+                    break
+                end
+
+                Event:FireServer(
+                    "Entity",
+                    5,
+                    "Fish",
+                    tostring(i),
+                    nil
+                )
+            end
+
+            if not fishRunning or destroyed then
+                break
+            end
+
+            local delayTime = getInterval()
+
+            for t = delayTime, 1, -1 do
+                if not fishRunning or destroyed then
+                    break
+                end
+
+                setStatus(
+                    fishStatus,
+                    "FISH NEXT BATCH: " .. t .. "s",
+                    true
+                )
+
+                task.wait(1)
+            end
+        end
+
+        if not destroyed then
+            setStatus(fishStatus, "FISH: OFF", false)
+        end
+    end)
+end
+
+-- CAT WORKER
+
+local function catWorker()
+    task.spawn(function()
+        while catRunning and not destroyed do
+            setStatus(catStatus, "CLAIMING CAT...", true)
+
+            for i = 1, 100 do
+                if not catRunning or destroyed then
+                    break
+                end
+
+                Event:FireServer(
+                    "Cat_Collect",
+                    i,
+                    true
+                )
+            end
+
+            if not catRunning or destroyed then
+                break
+            end
+
+            local delayTime = getInterval()
+
+            for t = delayTime, 1, -1 do
+                if not catRunning or destroyed then
+                    break
+                end
+
+                setStatus(
+                    catStatus,
+                    "CAT NEXT BATCH: " .. t .. "s",
+                    true
+                )
+
+                task.wait(1)
+            end
+        end
+
+        if not destroyed then
+            setStatus(catStatus, "CAT: OFF", false)
+        end
+    end)
+end
+
+-- FISH TOGGLE
+
+fishToggle.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    fishRunning = not fishRunning
+
+    fishToggle.Text = fishRunning
+        and "CLAIM FISH: ON"
+        or "CLAIM FISH: OFF"
+
+    fishToggle.BackgroundColor3 = fishRunning
+        and Color3.fromRGB(35, 105, 65)
+        or Color3.fromRGB(48, 48, 62)
+
+    if fishRunning then
+        fishWorker()
+    else
+        setStatus(fishStatus, "FISH: OFF", false)
+    end
+end)
+
+-- CAT TOGGLE
+
+catToggle.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    catRunning = not catRunning
+
+    catToggle.Text = catRunning
+        and "CLAIM CAT: ON"
+        or "CLAIM CAT: OFF"
+
+    catToggle.BackgroundColor3 = catRunning
+        and Color3.fromRGB(35, 105, 65)
+        or Color3.fromRGB(48, 48, 62)
+
+    if catRunning then
+        catWorker()
+    else
+        setStatus(catStatus, "CAT: OFF", false)
+    end
+end)
+
+-- MINIMIZE / RESTORE
+
+hide.MouseButton1Click:Connect(function()
+    frame.Visible = false
+    minimizedButton.Visible = true
+end)
+
+minimizedButton.MouseButton1Click:Connect(function()
+    frame.Visible = true
+    minimizedButton.Visible = false
+end)
+
+-- DESTROY
+
+destroy.MouseButton1Click:Connect(function()
+    destroyed = true
+    antiAfkEnabled = false
+    fishRunning = false
+    catRunning = false
+    gui:Destroy()
+end)
