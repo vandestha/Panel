@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local VirtualUser = game:GetService("VirtualUser")
+local TeleportService = game:GetService("TeleportService")
 
 local player = Players.LocalPlayer
 local Event = ReplicatedStorage:WaitForChild("RE")
@@ -12,8 +13,8 @@ gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(260, 275)
-frame.Position = UDim2.new(0.5, -130, 0.5, -137)
+frame.Size = UDim2.fromOffset(260, 365)
+frame.Position = UDim2.new(0.5, -130, 0.5, -182)
 frame.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
 frame.Active = true
 frame.Draggable = true
@@ -165,6 +166,9 @@ local fishStatus = makeStatus(158)
 local catToggle = makeButton("CLAIM CAT: OFF", 15, 190, 230, 35)
 local catStatus = makeStatus(228)
 
+local autoBuyToggle = makeButton("AUTO BUY: OFF", 15, 260, 230, 30)
+local autoBuyStatus = makeStatus(294)
+
 -- MINIMIZE ICON
 
 local minimizedButton = Instance.new("TextButton")
@@ -186,6 +190,7 @@ corner(minimizedButton, 10)
 
 local fishRunning = false
 local catRunning = false
+local autoBuyRunning = false
 
 local function getInterval()
     return math.clamp(tonumber(interval.Text) or 1, 1, 3600)
@@ -336,6 +341,106 @@ catToggle.MouseButton1Click:Connect(function()
     end
 end)
 
+-- AUTO BUY WORKER
+
+local autoBuyItems = {
+    {"gears", 5}, -- Lilin
+    {"gears", 2}, -- Lampu
+    {"gears", 3}, -- Lampu Medium
+    {"gears", 4}, -- Petir
+    {"eggs", 17}, -- Dolphin
+    {"eggs", 18}, -- Kepiting
+    {"eggs", 19}, -- Hiu
+    {"eggs", 28}, -- Jellyfish
+    {"eggs", 20}, -- Axolotl
+    {"eggs", 21}, -- Penyu
+    {"eggs", 22}, -- Katak
+    {"eggs", 30}, -- Orca
+    {"eggs", 31}, -- Bintang laut
+    {"eggs", 32}, -- Seahorse
+}
+
+local function autoBuyWorker()
+    task.spawn(function()
+        while autoBuyRunning and not destroyed do
+            setStatus(autoBuyStatus, "AUTO BUY: SENDING BATCH...", true)
+
+            for _, item in ipairs(autoBuyItems) do
+                if not autoBuyRunning or destroyed then
+                    break
+                end
+
+                Event:FireServer("Shop", item[1], item[2])
+            end
+
+            if not autoBuyRunning or destroyed then
+                break
+            end
+
+            for t = 300, 1, -1 do
+                if not autoBuyRunning or destroyed then
+                    break
+                end
+
+                setStatus(
+                    autoBuyStatus,
+                    "AUTO BUY NEXT BATCH: " .. math.floor(t / 60) .. "m " .. (t % 60) .. "s",
+                    true
+                )
+                task.wait(1)
+            end
+        end
+
+        if not destroyed then
+            setStatus(autoBuyStatus, "AUTO BUY: OFF", false)
+        end
+    end)
+end
+
+autoBuyToggle.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    autoBuyRunning = not autoBuyRunning
+
+    autoBuyToggle.Text = autoBuyRunning
+        and "AUTO BUY: ON"
+        or "AUTO BUY: OFF"
+
+    autoBuyToggle.BackgroundColor3 = autoBuyRunning
+        and Color3.fromRGB(35, 105, 65)
+        or Color3.fromRGB(48, 48, 62)
+
+    if autoBuyRunning then
+        autoBuyWorker()
+    else
+        setStatus(autoBuyStatus, "AUTO BUY: OFF", false)
+    end
+end)
+
+-- REJOIN SERVER
+
+local rejoinButton = makeButton("REJOIN SERVER", 15, 325, 230, 30)
+
+rejoinButton.BackgroundColor3 = Color3.fromRGB(45, 105, 175)
+
+rejoinButton.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    rejoinButton.Text = "REJOINING..."
+
+    if #Players:GetPlayers() <= 1 then
+        player:Kick("\nRejoining...")
+        task.wait()
+        TeleportService:Teleport(game.PlaceId, player)
+    else
+        TeleportService:TeleportToPlaceInstance(
+            game.PlaceId,
+            game.JobId,
+            player
+        )
+    end
+end)
+
 -- MINIMIZE / RESTORE
 
 hide.MouseButton1Click:Connect(function()
@@ -355,5 +460,6 @@ destroy.MouseButton1Click:Connect(function()
     antiAfkEnabled = false
     fishRunning = false
     catRunning = false
+    autoBuyRunning = false
     gui:Destroy()
 end)
