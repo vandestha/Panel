@@ -1,0 +1,540 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local TeleportService = game:GetService("TeleportService")
+
+local player = Players.LocalPlayer
+local Event = ReplicatedStorage:WaitForChild("RE")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AutoClaimGUI"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(270, 280)
+frame.Position = UDim2.new(0.5, -135, 0.5, -140)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+local function corner(object, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = object
+end
+
+corner(frame, 9)
+
+local function makeButton(text, x, y, w, h, parent)
+    local b = Instance.new("TextButton")
+    b.Position = UDim2.fromOffset(x, y)
+    b.Size = UDim2.fromOffset(w, h)
+    b.BackgroundColor3 = Color3.fromRGB(48, 48, 62)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11
+    b.AutoButtonColor = true
+    b.Parent = parent or frame
+    corner(b, 6)
+    return b
+end
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -78, 0, 26)
+title.Position = UDim2.fromOffset(12, 4)
+title.BackgroundTransparency = 1
+title.Text = "AUTO CLAIM"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local hide = makeButton("-", 224, 4, 18, 22)
+local destroy = makeButton("X", 246, 4, 16, 22)
+
+local interval = Instance.new("TextBox")
+interval.Position = UDim2.fromOffset(12, 95)
+interval.Size = UDim2.fromOffset(246, 27)
+interval.BackgroundColor3 = Color3.fromRGB(43, 43, 55)
+interval.TextColor3 = Color3.new(1, 1, 1)
+interval.Text = "60"
+interval.PlaceholderText = "BATCH INTERVAL (SECONDS)"
+interval.Font = Enum.Font.Gotham
+interval.TextSize = 12
+interval.ClearTextOnFocus = false
+interval.Parent = frame
+corner(interval, 5)
+
+local destroyed = false
+
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+-- BOOST FPS: save original local visual properties so they can be restored.
+local fpsBoostEnabled = false
+local fpsSaved = {}
+local fpsConnections = {}
+
+local function changeVisualProperty(object, property, enabled, optimizedValue)
+    if enabled then
+        fpsSaved[object] = fpsSaved[object] or {}
+
+        if fpsSaved[object][property] == nil then
+            local ok, originalValue = pcall(function()
+                return object[property]
+            end)
+            if not ok then return end
+            fpsSaved[object][property] = originalValue
+        end
+
+        pcall(function()
+            object[property] = optimizedValue
+        end)
+    elseif fpsSaved[object] and fpsSaved[object][property] ~= nil then
+        local originalValue = fpsSaved[object][property]
+        pcall(function()
+            object[property] = originalValue
+        end)
+        fpsSaved[object][property] = nil
+
+        if next(fpsSaved[object]) == nil then
+            fpsSaved[object] = nil
+        end
+    end
+end
+
+local function processWorldEffect(object)
+    if not fpsBoostEnabled then return end
+
+    if object:IsA("ParticleEmitter")
+        or object:IsA("Trail")
+        or object:IsA("Beam")
+        or object:IsA("Smoke")
+        or object:IsA("Fire") then
+        changeVisualProperty(object, "Enabled", true, false)
+    end
+end
+
+local function processLightingEffect(object)
+    if not fpsBoostEnabled then return end
+
+    if object:IsA("Atmosphere") then
+        changeVisualProperty(object, "Density", true, 0)
+        changeVisualProperty(object, "Haze", true, 0)
+        changeVisualProperty(object, "Glare", true, 0)
+    elseif object:IsA("BloomEffect")
+        or object:IsA("BlurEffect")
+        or object:IsA("DepthOfFieldEffect")
+        or object:IsA("SunRaysEffect") then
+        changeVisualProperty(object, "Enabled", true, false)
+    end
+end
+
+local function restoreFPSProperties()
+    for object, properties in pairs(fpsSaved) do
+        for property, originalValue in pairs(properties) do
+            pcall(function()
+                object[property] = originalValue
+            end)
+        end
+    end
+    table.clear(fpsSaved)
+end
+
+local function applyFPSBoost(enabled)
+    fpsBoostEnabled = enabled
+
+    if enabled then
+        changeVisualProperty(Lighting, "GlobalShadows", true, false)
+        changeVisualProperty(Lighting, "FogStart", true, 0)
+        changeVisualProperty(Lighting, "FogEnd", true, 1000000)
+
+        for _, object in ipairs(Workspace:GetDescendants()) do
+            processWorldEffect(object)
+        end
+
+        for _, object in ipairs(Lighting:GetDescendants()) do
+            processLightingEffect(object)
+        end
+    else
+        restoreFPSProperties()
+    end
+end
+
+table.insert(fpsConnections, Workspace.DescendantAdded:Connect(function(object)
+    processWorldEffect(object)
+end))
+
+table.insert(fpsConnections, Lighting.DescendantAdded:Connect(function(object)
+    processLightingEffect(object)
+end))
+
+
+local function makeSwitch(labelText, y, callback)
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.fromOffset(12, y)
+    label.Size = UDim2.fromOffset(96, 24)
+    label.BackgroundTransparency = 1
+    label.Text = labelText
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local switch = Instance.new("TextButton")
+    switch.Position = UDim2.fromOffset(214, y + 1)
+    switch.Size = UDim2.fromOffset(44, 22)
+    switch.BackgroundColor3 = Color3.fromRGB(75, 75, 85)
+    switch.Text = ""
+    switch.AutoButtonColor = false
+    switch.Parent = frame
+    corner(switch, 15)
+
+    local knob = Instance.new("Frame")
+    knob.Position = UDim2.fromOffset(3, 2)
+    knob.Size = UDim2.fromOffset(18, 18)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.Parent = switch
+    corner(knob, 12)
+
+    local enabled = false
+
+    local function update(value)
+        enabled = value
+
+        TweenService:Create(
+            knob,
+            TweenInfo.new(0.18),
+            {
+                Position = enabled
+                    and UDim2.fromOffset(23, 2)
+                    or UDim2.fromOffset(3, 2)
+            }
+        ):Play()
+
+        TweenService:Create(
+            switch,
+            TweenInfo.new(0.18),
+            {
+                BackgroundColor3 = enabled
+                    and Color3.fromRGB(40, 180, 100)
+                    or Color3.fromRGB(75, 75, 85)
+            }
+        ):Play()
+
+        if callback then
+            callback(enabled)
+        end
+    end
+
+    switch.MouseButton1Click:Connect(function()
+        if destroyed then return end
+        update(not enabled)
+    end)
+
+    return update
+end
+
+local function makeStatus(y)
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.fromOffset(112, y)
+    label.Size = UDim2.fromOffset(92, 22)
+    label.BackgroundTransparency = 1
+    label.Text = "--"
+    label.TextColor3 = Color3.fromRGB(120, 230, 160)
+    label.Font = Enum.Font.GothamSemibold
+    label.TextSize = 12
+    label.TextTruncate = Enum.TextTruncate.AtEnd
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.Parent = frame
+    return label
+end
+
+local function setStatus(label, message, active)
+    label.Text = message
+    label.TextColor3 = active
+        and Color3.fromRGB(100, 255, 140)
+        or Color3.fromRGB(255, 170, 90)
+end
+
+local minimizedButton = Instance.new("TextButton")
+minimizedButton.Name = "MinimizeIcon"
+minimizedButton.Size = UDim2.fromOffset(36, 36)
+minimizedButton.Position = UDim2.new(0.5, -18, 0, 145)
+minimizedButton.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
+minimizedButton.Text = "X"
+minimizedButton.TextColor3 = Color3.new(1, 1, 1)
+minimizedButton.Font = Enum.Font.GothamBold
+minimizedButton.TextSize = 18
+minimizedButton.Active = true
+minimizedButton.Draggable = true
+minimizedButton.Visible = false
+minimizedButton.Parent = gui
+corner(minimizedButton, 9)
+
+local fishStatus = makeStatus(135)
+local catStatus = makeStatus(171)
+local autoBuyStatus = makeStatus(207)
+
+local fishRunning = false
+local catRunning = false
+local autoBuyRunning = false
+local antiAfkEnabled = false
+
+local fishToken = 0
+local catToken = 0
+local autoBuyToken = 0
+
+local function getInterval()
+    return math.clamp(tonumber(interval.Text) or 60, 1, 3600)
+end
+
+local function antiAfkWorker(enabled)
+    antiAfkEnabled = enabled
+end
+
+makeSwitch("ANTI AFK", 35, antiAfkWorker)
+makeSwitch("BOOST FPS", 65, applyFPSBoost)
+
+local idleConnection = player.Idled:Connect(function()
+    if not antiAfkEnabled or destroyed then
+        return
+    end
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new(0, 0))
+    end)
+end)
+
+local function fishWorker(token)
+    task.spawn(function()
+        while fishRunning and not destroyed and token == fishToken do
+            setStatus(fishStatus, "...", true)
+
+            for i = 1, 1000 do
+                if not fishRunning or destroyed or token ~= fishToken then
+                    break
+                end
+
+                Event:FireServer("Entity", 5, "Fish", tostring(i), nil)
+            end
+
+            if not fishRunning or destroyed or token ~= fishToken then
+                break
+            end
+
+            for t = getInterval(), 1, -1 do
+                if not fishRunning or destroyed or token ~= fishToken then
+                    break
+                end
+
+                setStatus(fishStatus, tostring(t) .. "s", true)
+                task.wait(1)
+            end
+        end
+
+        if not destroyed and token == fishToken then
+            setStatus(fishStatus, "OFF", false)
+        end
+    end)
+end
+
+local function catWorker(token)
+    task.spawn(function()
+        while catRunning and not destroyed and token == catToken do
+            setStatus(catStatus, "...", true)
+
+            for i = 1, 100 do
+                if not catRunning or destroyed or token ~= catToken then
+                    break
+                end
+
+                Event:FireServer("Cat_Collect", i, true)
+            end
+
+            if not catRunning or destroyed or token ~= catToken then
+                break
+            end
+
+            for t = getInterval(), 1, -1 do
+                if not catRunning or destroyed or token ~= catToken then
+                    break
+                end
+
+                setStatus(catStatus, tostring(t) .. "s", true)
+                task.wait(1)
+            end
+        end
+
+        if not destroyed and token == catToken then
+            setStatus(catStatus, "OFF", false)
+        end
+    end)
+end
+
+makeSwitch("CLAIM FISH", 134, function(enabled)
+    fishRunning = enabled
+    fishToken = fishToken + 1
+
+    if enabled then
+        fishWorker(fishToken)
+    else
+        setStatus(fishStatus, "OFF", false)
+    end
+end)
+
+makeSwitch("CLAIM CAT", 170, function(enabled)
+    catRunning = enabled
+    catToken = catToken + 1
+
+    if enabled then
+        catWorker(catToken)
+    else
+        setStatus(catStatus, "OFF", false)
+    end
+end)
+
+local autoBuyItems = {
+    {"gears", 5},
+    {"gears", 2},
+    {"gears", 3},
+    {"gears", 4},
+    {"eggs", 17},
+    {"eggs", 18},
+    {"eggs", 19},
+    {"eggs", 28},
+    {"eggs", 20},
+    {"eggs", 21},
+    {"eggs", 22},
+    {"eggs", 30},
+    {"eggs", 31},
+    {"eggs", 32},
+}
+
+local function rejoinServer()
+    if destroyed then return end
+
+    pcall(function()
+        if #Players:GetPlayers() <= 1 then
+            TeleportService:Teleport(game.PlaceId, player)
+        else
+            TeleportService:TeleportToPlaceInstance(
+                game.PlaceId,
+                game.JobId,
+                player
+            )
+        end
+    end)
+end
+
+local function autoBuyWorker(token)
+    task.spawn(function()
+        while autoBuyRunning and not destroyed and token == autoBuyToken do
+            setStatus(autoBuyStatus, "...", true)
+
+            for _, item in ipairs(autoBuyItems) do
+                if not autoBuyRunning or destroyed or token ~= autoBuyToken then
+                    break
+                end
+
+                local ok = pcall(function()
+                    Event:FireServer("Shop", item[1], item[2])
+                end)
+
+                if not ok then
+                    setStatus(autoBuyStatus, "BUY ERROR", false)
+                    return
+                end
+            end
+
+            if not autoBuyRunning or destroyed or token ~= autoBuyToken then
+                break
+            end
+
+            setStatus(autoBuyStatus, "REJOIN...", true)
+            task.wait(3)
+
+            if not autoBuyRunning or destroyed or token ~= autoBuyToken then
+                break
+            end
+
+            rejoinServer()
+            break
+        end
+
+        if not destroyed and token == autoBuyToken then
+            setStatus(autoBuyStatus, "OFF", false)
+        end
+    end)
+end
+
+local setAutoBuySwitch = makeSwitch("AUTO BUY", 206, function(enabled)
+    autoBuyRunning = enabled
+    autoBuyToken = autoBuyToken + 1
+
+    if enabled then
+        autoBuyWorker(autoBuyToken)
+    else
+        setStatus(autoBuyStatus, "OFF", false)
+    end
+end)
+
+setAutoBuySwitch(true)
+
+local rejoinButton = makeButton("REJOIN SERVER", 12, 241, 246, 27)
+rejoinButton.BackgroundColor3 = Color3.fromRGB(45, 105, 175)
+
+rejoinButton.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    rejoinButton.Text = "REJOINING..."
+
+    rejoinServer()
+end)
+
+hide.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    frame.Visible = false
+    minimizedButton.Visible = true
+end)
+
+minimizedButton.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    frame.Visible = true
+    minimizedButton.Visible = false
+end)
+
+destroy.MouseButton1Click:Connect(function()
+    if destroyed then return end
+
+    destroyed = true
+    antiAfkEnabled = false
+    fishRunning = false
+    catRunning = false
+    autoBuyRunning = false
+    fpsBoostEnabled = false
+    restoreFPSProperties()
+
+    for _, connection in ipairs(fpsConnections) do
+        connection:Disconnect()
+    end
+
+    fishToken = fishToken + 1
+    catToken = catToken + 1
+    autoBuyToken = autoBuyToken + 1
+
+    if idleConnection then
+        idleConnection:Disconnect()
+    end
+
+    gui:Destroy()
+end)
